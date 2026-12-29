@@ -569,47 +569,40 @@ fn deserialize_seq_in_place(
     let expecting = cattrs.expecting().unwrap_or(&expecting);
 
     let mut index_in_seq = 0usize;
-    let write_values = fields.iter().map(|field| {
+    let write_values = fields.iter().filter(|field| !field.attrs.skip_serializing()).map(|field| {
         let member = &field.member;
 
-        if field.attrs.skip_deserializing() {
-            let default = Expr(expr_is_missing(field, cattrs));
-            quote! {
-                self.place.#member = #default;
-            }
-        } else {
-            let value_if_none = expr_is_missing_seq(Some(quote!(self.place.#member = )), index_in_seq, field, cattrs, expecting);
-            let write = match field.attrs.deserialize_with() {
-                None => {
-                    quote! {
-                        if let _serde::#private::None = _serde::de::SeqAccess::next_element_seed(&mut __seq,
-                            _serde::#private::de::InPlaceSeed(&mut self.place.#member))?
-                        {
-                            #value_if_none;
-                        }
+        let value_if_none = expr_is_missing_seq(Some(quote!(self.place.#member = )), index_in_seq, field, cattrs, expecting);
+        let write = match field.attrs.deserialize_with() {
+            None => {
+                quote! {
+                    if let _serde::#private::None = _serde::de::SeqAccess::next_element_seed(&mut __seq,
+                        _serde::#private::de::InPlaceSeed(&mut self.place.#member))?
+                    {
+                        #value_if_none;
                     }
                 }
-                Some(path) => {
-                    let (wrapper, wrapper_ty) = wrap_deserialize_field_with(params, field.ty, path);
-                    quote!({
-                        #wrapper
-                        match _serde::de::SeqAccess::next_element::<#wrapper_ty>(&mut __seq) {
-                            _serde::#private::Ok(_serde::#private::Some(__wrap)) => {
-                                self.place.#member = __wrap.value;
-                            }
-                            _serde::#private::Ok(_serde::#private::None) => {
-                                #value_if_none;
-                            }
-                            _serde::#private::Err(__err) => {
-                                return _serde::#private::Err(__err);
-                            }
+            }
+            Some(path) => {
+                let (wrapper, wrapper_ty) = wrap_deserialize_field_with(params, field.ty, path);
+                quote!({
+                    #wrapper
+                    match _serde::de::SeqAccess::next_element::<#wrapper_ty>(&mut __seq) {
+                        _serde::#private::Ok(_serde::#private::Some(__wrap)) => {
+                            self.place.#member = __wrap.value;
                         }
-                    })
-                }
-            };
-            index_in_seq += 1;
-            write
-        }
+                        _serde::#private::Ok(_serde::#private::None) => {
+                            #value_if_none;
+                        }
+                        _serde::#private::Err(__err) => {
+                            return _serde::#private::Err(__err);
+                        }
+                    }
+                })
+            }
+        };
+        index_in_seq += 1;
+        write
     });
 
     let this_type = &params.this_type;

@@ -68,12 +68,22 @@ impl<'a> Container<'a> {
         let attrs = attr::Container::from_ast(cx, item);
 
         let mut data = match &item.data {
-            syn::Data::Enum(data) => {
-                Data::Enum(enum_from_ast(cx, &data.variants, attrs.default(), private))
-            }
+            syn::Data::Enum(data) => Data::Enum(enum_from_ast(
+                cx,
+                &data.variants,
+                attrs.default(),
+                attrs.only_de_in_place(),
+                private,
+            )),
             syn::Data::Struct(data) => {
-                let (style, fields) =
-                    struct_from_ast(cx, &data.fields, None, attrs.default(), private);
+                let (style, fields) = struct_from_ast(
+                    cx,
+                    &data.fields,
+                    None,
+                    attrs.default(),
+                    attrs.only_de_in_place(),
+                    private,
+                );
                 Data::Struct(style, fields)
             }
             syn::Data::Union(_) => {
@@ -134,6 +144,7 @@ fn enum_from_ast<'a>(
     cx: &Ctxt,
     variants: &'a Punctuated<syn::Variant, Token![,]>,
     container_default: &attr::Default,
+    container_in_place: bool,
     private: &Ident,
 ) -> Vec<Variant<'a>> {
     let variants: Vec<Variant> = variants
@@ -145,6 +156,7 @@ fn enum_from_ast<'a>(
                 &variant.fields,
                 Some(&attrs),
                 container_default,
+                container_in_place,
                 private,
             );
             Variant {
@@ -176,20 +188,42 @@ fn struct_from_ast<'a>(
     fields: &'a syn::Fields,
     attrs: Option<&attr::Variant>,
     container_default: &attr::Default,
+    container_in_place: bool,
     private: &Ident,
 ) -> (Style, Vec<Field<'a>>) {
     match fields {
         syn::Fields::Named(fields) => (
             Style::Struct,
-            fields_from_ast(cx, &fields.named, attrs, container_default, private),
+            fields_from_ast(
+                cx,
+                &fields.named,
+                attrs,
+                container_default,
+                container_in_place,
+                private,
+            ),
         ),
         syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => (
             Style::Newtype,
-            fields_from_ast(cx, &fields.unnamed, attrs, container_default, private),
+            fields_from_ast(
+                cx,
+                &fields.unnamed,
+                attrs,
+                container_default,
+                container_in_place,
+                private,
+            ),
         ),
         syn::Fields::Unnamed(fields) => (
             Style::Tuple,
-            fields_from_ast(cx, &fields.unnamed, attrs, container_default, private),
+            fields_from_ast(
+                cx,
+                &fields.unnamed,
+                attrs,
+                container_default,
+                container_in_place,
+                private,
+            ),
         ),
         syn::Fields::Unit => (Style::Unit, Vec::new()),
     }
@@ -200,6 +234,7 @@ fn fields_from_ast<'a>(
     fields: &'a Punctuated<syn::Field, Token![,]>,
     attrs: Option<&attr::Variant>,
     container_default: &attr::Default,
+    container_in_place: bool,
     private: &Ident,
 ) -> Vec<Field<'a>> {
     let mut dst_fields = Vec::with_capacity(fields.len());
@@ -215,6 +250,7 @@ fn fields_from_ast<'a>(
                 field,
                 attrs,
                 container_default,
+                container_in_place,
                 private,
             ),
             ty: &field.ty,

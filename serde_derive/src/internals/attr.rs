@@ -172,6 +172,7 @@ pub struct Container {
     /// Error message generated when type can't be deserialized
     expecting: Option<String>,
     non_exhaustive: bool,
+    only_de_in_place: bool,
 }
 
 /// Styles of representing an enum.
@@ -257,6 +258,7 @@ impl Container {
         let mut variant_identifier = BoolAttr::none(cx, VARIANT_IDENTIFIER);
         let mut serde_path = Attr::none(cx, CRATE);
         let mut expecting = Attr::none(cx, EXPECTING);
+        let mut only_de_in_place = BoolAttr::none(cx, IN_PLACE);
         let mut non_exhaustive = false;
 
         for attr in &item.attrs {
@@ -490,6 +492,8 @@ impl Container {
                     if let Some(s) = get_lit_str(cx, EXPECTING, &meta)? {
                         expecting.set(&meta.path, s.value());
                     }
+                } else if meta.path == IN_PLACE {
+                    only_de_in_place.set_true(meta.path);
                 } else {
                     let path = meta.path.to_token_stream().to_string().replace(' ', "");
                     return Err(
@@ -514,6 +518,13 @@ impl Container {
                     Ok(())
                 });
             }
+        }
+
+        if default.value.is_some() && only_de_in_place.get() {
+            cx.error_spanned_by(
+                &item.ident,
+                "cannot specify default when only deserializing in-place",
+            );
         }
 
         Container {
@@ -541,6 +552,7 @@ impl Container {
             is_packed,
             expecting: expecting.get(),
             non_exhaustive,
+            only_de_in_place: only_de_in_place.get(),
         }
     }
 
@@ -616,6 +628,10 @@ impl Container {
 
     pub fn non_exhaustive(&self) -> bool {
         self.non_exhaustive
+    }
+
+    pub fn only_de_in_place(&self) -> bool {
+        self.only_de_in_place
     }
 }
 
@@ -1018,6 +1034,7 @@ impl Field {
         field: &syn::Field,
         attrs: Option<&Variant>,
         container_default: &Default,
+        container_in_place: bool,
         private: &Ident,
     ) -> Self {
         let mut ser_name = Attr::none(cx, RENAME);
@@ -1087,6 +1104,13 @@ impl Field {
                         de_aliases.insert(&meta.path, Name::from(&s));
                     }
                 } else if meta.path == DEFAULT {
+                    if container_in_place {
+                        cx.error_spanned_by(
+                            &meta.path,
+                            "default attribute collides with in_place cattribute on container",
+                        );
+                    }
+
                     if meta.input.peek(Token![=]) {
                         // #[serde(default = "...")]
                         if let Some(path) = parse_lit_into_expr_path(cx, DEFAULT, &meta)? {

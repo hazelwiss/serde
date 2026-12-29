@@ -36,11 +36,25 @@ pub fn expand_derive_deserialize(input: &mut syn::DeriveInput) -> syn::Result<To
     let ident = &cont.ident;
     let params = Parameters::new(&cont);
     let (de_impl_generics, _, ty_generics, where_clause) = params.generics_with_de_lifetime();
-    let body = Stmts(deserialize_body(&cont, &params));
+    let body = if cont.attrs.only_de_in_place() {
+        let type_name = ident.to_string();
+        Stmts(Fragment::Expr(syn::parse_quote!(
+            unimplemented!("{} was derived using 'in_place' attribute, cannot deserialize using 'serde::Deserialize::deserialize", #type_name)
+        )))
+    } else {
+        Stmts(deserialize_body(&cont, &params))
+    };
     let delife = params.borrowed.de_lifetime();
     let allow_deprecated = allow_deprecated(input);
 
     let impl_block = if let Some(remote) = cont.attrs.remote() {
+        if cont.attrs.only_de_in_place() {
+            return Err(syn::Error::new_spanned(
+                &cont.ident,
+                "cannot derive Deserialize for remote type with `in_place` attribute",
+            ));
+        }
+
         let vis = &input.vis;
         let used = pretend::pretend_used(&cont, params.is_packed);
         quote! {

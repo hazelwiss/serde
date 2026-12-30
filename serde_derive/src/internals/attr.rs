@@ -997,6 +997,7 @@ pub struct Field {
     skip_deserializing: bool,
     skip_serializing_if: Option<syn::ExprPath>,
     default: Default,
+    default_implicitly_set: bool,
     serialize_with: Option<syn::ExprPath>,
     deserialize_with: Option<syn::ExprPath>,
     ser_bound: Option<Vec<syn::WherePredicate>>,
@@ -1044,6 +1045,7 @@ impl Field {
         let mut skip_deserializing = BoolAttr::none(cx, SKIP_DESERIALIZING);
         let mut skip_serializing_if = Attr::none(cx, SKIP_SERIALIZING_IF);
         let mut default = Attr::none(cx, DEFAULT);
+        let mut default_implicitly_set = false;
         let mut serialize_with = Attr::none(cx, SERIALIZE_WITH);
         let mut deserialize_with = Attr::none(cx, DESERIALIZE_WITH);
         let mut ser_bound = Attr::none(cx, BOUND);
@@ -1211,6 +1213,7 @@ impl Field {
             && container_default.is_none()
             && skip_deserializing.0.value.is_some()
         {
+            default_implicitly_set = default.value.is_none();
             default.set_if_none(Default::Default);
         }
 
@@ -1272,6 +1275,7 @@ impl Field {
             skip_deserializing: skip_deserializing.get(),
             skip_serializing_if: skip_serializing_if.get(),
             default: default.get().unwrap_or(Default::None),
+            default_implicitly_set,
             serialize_with: serialize_with.get(),
             deserialize_with: deserialize_with.get(),
             ser_bound: ser_bound.get(),
@@ -1319,6 +1323,10 @@ impl Field {
 
     pub fn default(&self) -> &Default {
         &self.default
+    }
+
+    pub fn default_is_implicitly_set(&self) -> bool {
+        self.default_implicitly_set
     }
 
     pub fn serialize_with(&self) -> Option<&syn::ExprPath> {

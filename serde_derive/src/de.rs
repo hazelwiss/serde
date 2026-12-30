@@ -588,9 +588,12 @@ fn deserialize_seq_in_place(
 
         if field.attrs.skip_deserializing() {
             return match field.attrs.default() {
-                attr::Default::None => None,
-                attr::Default::Default => Some(quote!(self.place.#member = _serde::#private::Default::default();)),
-                attr::Default::Path(default) => Some(quote!(self.place.#member = #default;)),
+                attr::Default::None  => None,
+                attr::Default::Default if field.attrs.default_is_implicitly_set() => None,
+                _ => {
+                    let default = Expr(expr_is_missing(field, cattrs));
+                    Some(quote!(self.place.#member = #default;))
+                }
             }
         }
 

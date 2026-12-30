@@ -583,8 +583,16 @@ fn deserialize_seq_in_place(
     let expecting = cattrs.expecting().unwrap_or(&expecting);
 
     let mut index_in_seq = 0usize;
-    let write_values = fields.iter().filter(|field| !field.attrs.skip_serializing()).map(|field| {
+    let write_values = fields.iter().filter_map(|field| {
         let member = &field.member;
+
+        if field.attrs.skip_deserializing() {
+            return match field.attrs.default() {
+                attr::Default::None => None,
+                attr::Default::Default => Some(quote!(self.place.#member = _serde::#private::Default::default();)),
+                attr::Default::Path(default) => Some(quote!(self.place.#member = #default;)),
+            }
+        }
 
         let value_if_none = expr_is_missing_seq(Some(quote!(self.place.#member = )), index_in_seq, field, cattrs, expecting);
         let write = match field.attrs.deserialize_with() {
@@ -616,7 +624,7 @@ fn deserialize_seq_in_place(
             }
         };
         index_in_seq += 1;
-        write
+        Some(write)
     });
 
     let this_type = &params.this_type;

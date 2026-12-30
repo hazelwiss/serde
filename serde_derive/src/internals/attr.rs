@@ -1104,13 +1104,6 @@ impl Field {
                         de_aliases.insert(&meta.path, Name::from(&s));
                     }
                 } else if meta.path == DEFAULT {
-                    if container_in_place {
-                        cx.error_spanned_by(
-                            &meta.path,
-                            "default attribute collides with in_place cattribute on container",
-                        );
-                    }
-
                     if meta.input.peek(Token![=]) {
                         // #[serde(default = "...")]
                         if let Some(path) = parse_lit_into_expr_path(cx, DEFAULT, &meta)? {
@@ -1212,7 +1205,12 @@ impl Field {
         // If skip_deserializing, initialize the field to Default::default() unless a
         // different default is specified by `#[serde(default = "...")]` on
         // ourselves or our container (e.g. the struct we are in).
-        if container_default.is_none() && skip_deserializing.0.value.is_some() {
+        //
+        // If in-place deserialization is enabled ignore this requirement.
+        if !container_in_place
+            && container_default.is_none()
+            && skip_deserializing.0.value.is_some()
+        {
             default.set_if_none(Default::Default);
         }
 
